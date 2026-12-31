@@ -28,9 +28,14 @@
 4. 轮询默认在每轮完成后等待 20 秒，可设 5–3600 秒。可选补回最近 1 分钟至 7 天内已加载且符合条件的评论。账号记忆最多保存最近 7 天的 6 轮问答，可跨作品使用。
 5. **「开启 AI 自动回复」会真实发布到抖音。** 先确认账号、作品、补回范围、服务商及图片与记忆开关。暂停不能撤回已提交的内容。
 
+### 浏览器与过滤提示
+
+- 独立版默认在后台运行。「浏览器转到前台 / 后台」在各作品完成当前轮次后，用相同的 Edge 专用配置重开浏览器。切换有短暂加载时间，当前页面临时操作不会保留。任务、选择、计数和去重保持不变。登录验证时先刷新作品列表再切换。
+- 开启自动回复时，如果模型草稿命中敏感内容或联系方式过滤，程序会公开发送「命中敏感内容或联系方式过滤，换个话题试试。」代替原文。确认后计入自动回复，保留去重记录，不写入问答记忆。输入过滤、空输出、密钥泄露检查、人工标记和网络故障不会触发这句提示。
+
 ### 文字回复长度
 
-发送到模型的新评论（包括图片配字）附加「回复最多200字，图片或文字形式回复。」。已加载的符合条件的文字不再因超过 300 字被跳过。图片仅用于理解评论，实际公开回复为单行文字。程序截取不超过 200 个 Unicode 码点、400 个 UTF-8 字节的前缀，短回复保持原长度。全中文通常最多 133 字，最后一句可能不完整。模型标记人工、拒答、空内容或敏感输出时跳过并记录原因。旧版记录为 manual 的评论不会自动重发。
+发送到模型的新评论（包括图片配字）附加「回复最多200字，图片或文字形式回复。」。已加载的符合条件的文字不再因超过 300 字被跳过。图片仅用于理解评论，实际公开回复为单行文字。程序截取不超过 200 个 Unicode 码点、400 个 UTF-8 字节的前缀，短回复保持原长度。全中文通常最多 133 字，最后一句可能不完整。模型标记人工、拒答、空内容时跳过并记录原因。旧版记录为 manual 的评论不会自动重发。
 
 ### 使用边界
 
@@ -53,9 +58,15 @@ A Windows desktop app for creators managing comments on their own Douyin posts. 
 4. The default wait is 20 seconds after each round, adjustable from 5 to 3,600 seconds. Optional backfill covers eligible loaded comments from the last minute to seven days. Optional memory retains up to six exchanges per viewer across posts for seven days.
 5. **开启 AI 自动回复 publishes real replies.** Check the account, posts, backfill window, provider, images and memory first. Pausing cannot recall a submitted reply.
 
+### Browser visibility and filtered output
+
+The standalone app starts headless. Use **浏览器转到前台 / 后台** to show or hide Edge. Once active posts finish their current rounds, the app reopens the dedicated profile and keeps monitoring tasks, selections and counters. Temporary page state is lost. Finish login verification before switching.
+
+In auto-reply mode, a draft caught by the sensitive content or contact filter is replaced with the public Chinese notice “命中敏感内容或联系方式过滤，换个话题试试。” It counts as a confirmed send but stays out of conversation memory. Blocked inputs, suspected keys, empty responses, manual review and network errors do not trigger this notice.
+
 ### Reply length
 
-New text and image captions include a request to keep the answer within 200 characters. Images are input only. Public replies use the longest plain-text prefix within both 200 Unicode code points and 400 UTF-8 bytes. A sentence can be cut short. Empty, refused, sensitive or manual-review results are skipped. Previous manual records are not automatically replayed.
+New text and image captions include a request to keep the answer within 200 characters. Images are input only. Public replies use the longest plain-text prefix within both 200 Unicode code points and 400 UTF-8 bytes. A sentence can be cut short. Empty, refused or manual-review results are skipped. Previous manual records are not automatically replayed.
 
 ### Behavior and limitations
 
@@ -91,11 +102,11 @@ python -m venv .venv
 .\.venv\Scripts\python.exe DouyinRelay.py
 ```
 
-构建单文件程序，输出为 `dist/Douyin400.exe`。<br>
-Build the Windows executable at `dist/Douyin400.exe`.
+构建单文件程序，输出为 `dist/DouyinSwitch.exe`。<br>
+Build the Windows executable at `dist/DouyinSwitch.exe`.
 
 ```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name Douyin400 DouyinRelay.py
+.\.venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name DouyinSwitch DouyinRelay.py
 ```
 
 离线测试使用模拟数据，不验证付费 API、真实发布或网页兼容性。<br>

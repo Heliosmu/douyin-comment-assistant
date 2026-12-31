@@ -79,6 +79,7 @@ MODELS = {
   ]
 }
 WARNING = "频繁评论已经自动风控"
+FILTER_NOTICE = "命中敏感内容或联系方式过滤，换个话题试试。"
 
 REPLY_SUFFIX = "回复最多200字，图片或文字形式回复。"
 MAX_CHARS, MAX_BYTES = 200, 400
@@ -190,6 +191,9 @@ def plain_reply(text):
 class ReplySkipped(ValueError):
     """Only pass fixed diagnostic messages to the UI."""
 
+class FilteredOutput(ReplySkipped):
+    """Replace only filtered model text, never raw input or request errors."""
+
 
 def publishable(text, secret):
     raw=text.strip()
@@ -201,7 +205,7 @@ def publishable(text, secret):
     if secret and (secret in raw or secret in draft):
         raise ReplySkipped("输出疑似含密钥")
     if WARNING in draft or not safe(draft):
-        raise ReplySkipped("输出命中敏感内容或联系方式过滤")
+        raise FilteredOutput("输出命中敏感内容或联系方式过滤")
     # Cut only the final plain text. Never split a UTF-8 code point.
     limited=draft[:MAX_CHARS].encode("utf-8")[:MAX_BYTES].decode("utf-8","ignore").rstrip(" \u200d")
     if not limited:
@@ -591,9 +595,12 @@ class Memory:
 
 
 class Monitor:
+    foreground=False
+    switching=False
+
     def __init__(self, root):
         self.root = root
-        root.title("抖音多轮助手  ·  "+("200字 / 400字节版" if STANDALONE else "影刀版"))
+        root.title("抖音多轮助手  ·  "+("浏览器切换版" if STANDALONE else "影刀版"))
         root.attributes("-topmost", False)
         f = ttk.Frame(root, padding=14)
         f.pack(fill="both", expand=True)
@@ -606,10 +613,14 @@ class Monitor:
         bar = ttk.Frame(f)
         bar.pack(fill="x")
         self.login_mode=False
+        self.parked=set()
         self.count = tk.StringVar(value="选择 1–4 个作品")
         ttk.Label(bar,textvariable=self.count,font=("Microsoft YaHei UI",12,"bold")).pack(side="left")
         ttk.Button(bar,text="刷新作品列表",command=self.load).pack(side="right")
         ttk.Button(bar,text="登录 / 验证",command=self.login).pack(side="right",padx=6)
+        self.mode_button=ttk.Button(bar,text="浏览器转到前台",command=self.toggle_browser)
+        if STANDALONE:
+            self.mode_button.pack(side="right",padx=4)
         ttk.Label(f,text="单击选中或取消，可任选四个。登录后如未显示请刷新。").pack(anchor="w",pady=5)
         group=ttk.Frame(f)
         group.pack(fill="both",expand=True)
@@ -861,16 +872,61 @@ class Monitor:
                 self.pw=sync_playwright().start()
             self.context=self.pw.chromium.launch_persistent_context(
                 os.path.join(os.environ["LOCALAPPDATA"],"DouyinReply","Edge"),
-                channel="msedge",headless=not self.login_mode,viewport={"width":1440,"height":960},timeout=30000)
-            self.context.on("close",lambda *_:self.detached())
+                channel="msedge",headless=not (self.login_mode or self.foreground),viewport={"width":1440,"height":960},timeout=30000)
+            ctx=self.context
+            ctx.on("close",lambda *_:self.detached() if self.context is ctx else None)
         if i not in self.pages or self.pages[i].p.is_closed():
             initial=self.context.pages
-            p=initial[0] if i==-1 and initial and initial[0].url=="about:blank" else self.context.new_page()
+            p=initial[0] if not self.pages and initial and initial[0].url=="about:blank" else self.context.new_page()
             self.pages[i]=EdgeTab(p)
             self.pages[i].navigate(URL)
         return self.pages[i]
 
+    def mode_label(self):
+        self.mode_button.config(text="浏览器转到后台" if self.foreground else "浏览器转到前台",
+                                state="disabled" if self.login_mode else "normal")
+
+    def toggle_browser(self):
+        if self.switching or self.login_mode:return
+        self.switching=True
+        self.parked.clear()
+        self.mode_button.config(text="等待本轮结束…",state="disabled")
+        if self.tasks:
+            self.log("已请求切换浏览器，等待当前任务完成本轮，期间请勿关闭 Edge。")
+        self.finish_switch()
+
+    def finish_switch(self):
+        if not self.switching:return
+        if self.busy is not None or not self.tasks.keys()<=self.parked:
+            self.root.after(250,self.finish_switch)
+            return
+        previous=self.foreground
+        try:
+            if getattr(self,"context",None):self.context.close()
+            self.detached()
+            self.foreground=not previous
+            # Parked monitors reopen their own pages via prepare on the next tick.
+            if self.tasks:
+                self.page(next(iter(self.tasks)))
+            else:
+                self.page(-1)
+            self.log("浏览器已转到"+("前台" if self.foreground else "后台")+"，保留原作品选择和统计。")
+        except Exception as exc:
+            self.foreground=previous
+            if getattr(self,"context",None):
+                try:self.context.close()
+                except Exception:pass
+            self.detached()
+            self.log("浏览器切换失败，恢复原模式设置。"+type(exc).__name__)
+        finally:
+            self.switching=False
+            self.parked.clear()
+            self.mode_label()
+
     def login(self):
+        if self.switching:
+            self.log("请等浏览器切换完成后再登录。")
+            return
         if self.tasks:
             self.log("请先暂停任务，再打开登录窗口。")
             return
@@ -878,10 +934,13 @@ class Monitor:
             self.context.close()
         self.detached()
         self.login_mode=True
+        self.mode_label()
         try:
             self.page(-1)
-            self.log("请在 Edge 登录或验证，完成后点刷新作品列表，浏览器将转入后台。")
+            self.log("请在 Edge 登录或验证，完成后点刷新作品列表，恢复当前浏览器模式。")
         except Exception:
+            self.login_mode=False
+            self.mode_label()
             self.log("无法打开登录页，请退出其他版本再试。")
 
     def detached(self):
@@ -939,6 +998,10 @@ class Monitor:
                 self.banner.set("试读结束  ·  未发布，结果见下方" if self.trial else "任务已停止，请查看日志后重新启动")
 
     def stop(self):
+        if self.switching:
+            self.switching=False
+            self.parked.clear()
+            self.mode_label()
         self.tasks.clear()
         self.busy=None
         self.box.config(state="normal")
@@ -957,6 +1020,7 @@ class Monitor:
                 self.context.close()
             self.detached()
             self.login_mode=False
+            self.mode_label()
         self.works=[]
         self.box.config(state="normal")
         self.box.delete(0,"end")
@@ -1020,7 +1084,7 @@ class Monitor:
 
     def start(self,send,trial=False):
         if self.login_mode:
-            self.log('请先刷新作品列表，切回后台。')
+            self.log('请先刷新作品列表，退出登录模式。')
             return
         if self.tasks:
             self.log("请先暂停当前任务。")
@@ -1137,6 +1201,8 @@ class Monitor:
     def ask(self, config, value, queue, picture=None, history=()):
         try:
             queue.put((generate(config, value, picture,history), ""))
+        except FilteredOutput:
+            queue.put((FILTER_NOTICE,""))
         except ReplySkipped as e:
             queue.put(("", "跳过："+str(e)))
         except urllib.error.HTTPError as e:
@@ -1164,6 +1230,9 @@ class Monitor:
         rounds=0
         since=time.time()
         while True:
+            while self.switching:
+                self.parked.add(i)
+                yield 250
             while self.busy is not None:
                 yield 250
             yield from self.prepare(i)
@@ -1239,7 +1308,8 @@ class Monitor:
             group=self.groups.setdefault(rounds,{"arrived":{},"actions":None,"at":time.monotonic()})
             group["arrived"][i]=valid
             while group["actions"] is None:
-                if set(self.tasks).issubset(group["arrived"]) or time.monotonic()-group["at"]>45:
+                participating=set(self.tasks)-self.parked if self.switching else set(self.tasks)
+                if participating.issubset(group["arrived"]) or time.monotonic()-group["at"]>45:
                     merged=[r for batch in group["arrived"].values() for r in batch]
                     group["actions"]=self.frequency.classify(merged)
                     break
@@ -1312,7 +1382,9 @@ class Monitor:
                             self.status(i,"看图失败，跳过此条。"+error)
                             continue
                         raise ValueError(error)
-                    if not safe(draft) or WARNING in draft:
+                    if draft==FILTER_NOTICE:
+                        self.status(i,"模型输出命中过滤，改发固定提示。")
+                    elif not safe(draft) or WARNING in draft:
                         self.status(i,"草稿为空或未通过内容检查，未发送")
                         continue
                 while self.busy is not None:
@@ -1359,12 +1431,12 @@ class Monitor:
                     self.db.execute("update history set state='sent' where id=?", (k,))
                 self.busy=None
                 stats[2]+=1
-                if self.remember.get() and mode!="warn":
+                if self.remember.get() and mode!="warn" and draft!=FILTER_NOTICE:
                     self.memory.store(who,body,draft)
                 self.status(i,"抖音已确认回复成功")
                 yield 1500
             start_wait=time.monotonic()
-            while time.monotonic()-start_wait<self.interval():
+            while not self.switching and time.monotonic()-start_wait<self.interval():
                 self.paint(i,"下次检查还有 %d 秒"%max(1,self.interval()-int(time.monotonic()-start_wait)))
                 yield 1000
 

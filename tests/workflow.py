@@ -83,3 +83,32 @@ with patch("DouyinRelay.api",return_value={"status":"incomplete","incomplete_det
 with patch("DouyinRelay.api",return_value={"stop_reason":"max_tokens","content":[{"type":"text","text":"a"*250}]}):
     assert generate(("Anthropic","model","dummy-token"),"test")=="a"*200
 print("suffix, byte and character limits, memory, 3 protocols and simulated sends OK")
+
+# Only a filtered draft should result in a public fallback.
+m.groups={};m.frequency=Frequency();m.db.execute("delete from history")
+m.memory.clear();sent.clear()
+def responses(text):
+    return {"choices":[{"finish_reason":"stop","message":{"content":text}}]}
+job=m.watch(0,"wk",True)
+with patch("DouyinRelay.api",side_effect=[responses("请私信联系"),responses("[人工]"),responses(""),responses("正常回复")]):
+    for _ in range(85):
+        next(job)
+        time.sleep(.005)
+assert sent==["命中敏感内容或联系方式过滤，换个话题试试。","正常回复"],sent
+assert m.db.execute("select count(*) from history where state='sent'").fetchone()[0]==2
+assert m.db.execute("select answer from dialogue").fetchall()==[("正常回复",)]
+print("filtered output only, send once, omit notice from memory OK")
+
+m.login_mode=False;m.root=Mock();m.mode_button=Mock();m.parked=set();m.context=Mock()
+m.pages={};m.tasks={0:True,1:True};m.busy=1
+stats=m.stats;before=m.context
+m.toggle_browser()
+assert m.switching and not m.foreground and not before.close.called
+m.parked.add(0);m.busy=None;m.finish_switch()
+assert not before.close.called
+m.parked.add(1);m.finish_switch()
+assert m.foreground and not m.switching and m.stats is stats and len(m.tasks)==2
+before.close.assert_called_once()
+m.toggle_browser();m.parked.update(m.tasks);m.finish_switch()
+assert not m.foreground and not m.switching
+print("switch waits for active works and retains counters OK")
