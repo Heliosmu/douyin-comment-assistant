@@ -49,3 +49,37 @@ with patch('DouyinRelay.generate',side_effect=[urllib.error.URLError(TimeoutErro
         time.sleep(.005)
     assert gen.call_count==6 and sent==['ok','done'] and m.busy is None,(gen.call_count,sent)
 print('recovery after transient request, fill failure and persistent outage OK')
+
+# Full request -> model response -> simulated send, with actual draft limits.
+m.groups={};m.frequency=Frequency();m.db.execute("delete from history")
+m.config=("HZ","custom","dummy-token")
+m.call=call
+sent.clear()
+seen_requests=[]
+def answer(route,key,path,body):
+    seen_requests.append(body["messages"][-1]["content"])
+    return {"choices":[{"finish_reason":"length","message":{"content":"冬"*132+"😊"+"日"*150}}]}
+job=m.watch(0,"wk",True)
+with patch("DouyinRelay.api",side_effect=answer):
+    for _ in range(90):
+        next(job)
+        time.sleep(.005)
+assert sent==["冬"*132+"😊"]*4 and len(sent[0].encode("utf-8"))==400
+assert len(seen_requests)==4 and all(x.endswith("\n"+REPLY_SUFFIX) for x in seen_requests)
+assert seen_requests[0]=="你好\n"+REPLY_SUFFIX
+assert m.memory.get(digest([m.owner,"a"]))[-1]["content"]==sent[-1]
+assert make_content("图片","img")[0]["text"]=="图片\n"+REPLY_SUFFIX
+assert safe("文"*350)
+for raw,expected in [("字"*150,"字"*133),("a"*250,"a"*200),("好"*81,"好"*81),
+                     ("好"*101,"好"*101),("冬"*133+"😊","冬"*133),("短","短")]:
+    assert publishable(raw,"dummy-token")==expected
+for raw in ("", "[人工]", "文"*250+"dummy-token","文"*250+"[人工]"):
+    try:publishable(raw,"dummy-token")
+    except ReplySkipped:pass
+    else:raise AssertionError("failed to block")
+with patch("DouyinRelay.api",return_value={"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},
+        "output":[{"type":"message","content":[{"type":"output_text","text":"诗"*180}]}]}):
+    assert generate((HZ_ROUTE,"model","dummy-token"),"test")=="诗"*133
+with patch("DouyinRelay.api",return_value={"stop_reason":"max_tokens","content":[{"type":"text","text":"a"*250}]}):
+    assert generate(("Anthropic","model","dummy-token"),"test")=="a"*200
+print("suffix, byte and character limits, memory, 3 protocols and simulated sends OK")

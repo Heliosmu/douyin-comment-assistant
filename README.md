@@ -28,6 +28,10 @@
 4. 轮询默认在每轮完成后等待 20 秒，可设 5–3600 秒。可选补回最近 1 分钟至 7 天内已加载且符合条件的评论。账号记忆最多保存最近 7 天的 6 轮问答，可跨作品使用。
 5. **「开启 AI 自动回复」会真实发布到抖音。** 先确认账号、作品、补回范围、服务商及图片与记忆开关。暂停不能撤回已提交的内容。
 
+### 文字回复长度
+
+发送到模型的新评论（包括图片配字）附加「回复最多200字，图片或文字形式回复。」。已加载的符合条件的文字不再因超过 300 字被跳过。图片仅用于理解评论，实际公开回复为单行文字。程序截取不超过 200 个 Unicode 码点、400 个 UTF-8 字节的前缀，短回复保持原长度。全中文通常最多 133 字，最后一句可能不完整。模型标记人工、拒答、空内容或敏感输出时跳过并记录原因。旧版记录为 manual 的评论不会自动重发。
+
 ### 使用边界
 
 - 识别依赖网页结构和页面已加载的评论。隐藏或受限作品的过滤、跟帖归属和成功提示都可能因网页更新而失效。不能保证抓全历史评论。
@@ -48,6 +52,10 @@ A Windows desktop app for creators managing comments on their own Douyin posts. 
 3. Pause to choose a provider, enter its key and select or type the model ID. **获取模型** refreshes candidates. A model test sends a fixed greeting and may incur charges. Sticker previews use one post and never publish.
 4. The default wait is 20 seconds after each round, adjustable from 5 to 3,600 seconds. Optional backfill covers eligible loaded comments from the last minute to seven days. Optional memory retains up to six exchanges per viewer across posts for seven days.
 5. **开启 AI 自动回复 publishes real replies.** Check the account, posts, backfill window, provider, images and memory first. Pausing cannot recall a submitted reply.
+
+### Reply length
+
+New text and image captions include a request to keep the answer within 200 characters. Images are input only. Public replies use the longest plain-text prefix within both 200 Unicode code points and 400 UTF-8 bytes. A sentence can be cut short. Empty, refused, sensitive or manual-review results are skipped. Previous manual records are not automatically replayed.
 
 ### Behavior and limitations
 
@@ -83,11 +91,11 @@ python -m venv .venv
 .\.venv\Scripts\python.exe DouyinRelay.py
 ```
 
-构建单文件程序，输出为 `dist/DouyinFix.exe`。<br>
-Build the Windows executable at `dist/DouyinFix.exe`.
+构建单文件程序，输出为 `dist/Douyin400.exe`。<br>
+Build the Windows executable at `dist/Douyin400.exe`.
 
 ```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name DouyinFix DouyinRelay.py
+.\.venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name Douyin400 DouyinRelay.py
 ```
 
 离线测试使用模拟数据，不验证付费 API、真实发布或网页兼容性。<br>
