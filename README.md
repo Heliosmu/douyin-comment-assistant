@@ -6,6 +6,12 @@
 
 [中文说明](#中文说明) · [English](#english) · [项目对比 / Comparison](#comparison) · [安装 / Setup](#setup) · [MIT](LICENSE)
 
+### v1.0.0 · [下载 Windows 程序 / Windows download](https://github.com/Heliosmu/douyin-comment-assistant/releases/tag/v1.0.0) · [更新日志 / Changelog](CHANGELOG.md)
+
+本版支持监测期间切换 Edge 前后台。超长回答按 200 字符和 400 字节双重上限截取。**自动回复开启后，模型输出命中过滤时会公开发送固定提示。**
+
+Switch Edge visibility between rounds. Long replies are capped at 200 characters and 400 bytes. **Auto-reply mode posts a fixed public notice when a generated draft triggers the sensitive content or contact filter.**
+
 ## 中文说明
 
 这是一个面向抖音创作者的 Windows 桌面助手。选择自己的 1–4 个作品后，助手通过后台 Edge 定期查看创作者中心，用所选模型回复新留言，并判断楼中楼里的下一条消息是不是发给作者的。界面为中文，独立运行无需安装影刀。项目与抖音官方无隶属关系。
